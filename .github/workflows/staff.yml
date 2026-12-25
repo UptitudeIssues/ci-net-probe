@@ -30,12 +30,16 @@ jobs:
           item = json.loads(os.environ["ITEM"])
           tag = str(item[0])
           burst = False
-          if item[1] == "BURST":
+          sync_at = 0.0
+          if item[1] in ("BURST", "SYNC"):
               burst = True
-              if isinstance(item[2], list):
-                  picks = [[str(p[0]), str(p[1])] for p in item[2]]
+              base = 2
+              if item[1] == "SYNC":
+                  sync_at = float(item[2]); base = 3
+              if isinstance(item[base], list):
+                  picks = [[str(p[0]), str(p[1])] for p in item[base]]
               else:
-                  picks = [[str(item[2]), str(x)] for x in item[3:]]
+                  picks = [[str(item[base]), str(x)] for x in item[base + 1:]]
           elif isinstance(item[1], list):
               picks = [[str(p[0]), str(p[1])] for p in item[1]]
           else:
@@ -75,6 +79,9 @@ jobs:
               if code == 200:
                   print("SHIT " + json.dumps({"tag": tag, "i": i, "u": user, "pw": pw, "body": txt}, ensure_ascii=False), flush=True)
           if burst:
+              if sync_at > 0:
+                  while time.time() < sync_at - 0.03:
+                      time.sleep(min(0.02, max(0.0, sync_at - time.time())))
               bar = threading.Barrier(len(picks))
               ths = [threading.Thread(target=one, args=(i, u, p, bar)) for i, (u, p) in enumerate(picks)]
               for t in ths: t.start()
