@@ -26,54 +26,54 @@ jobs:
           npm init -y >/dev/null 2>&1
           npm i playwright-core@1.49.0 >/dev/null 2>&1
           cat > dash.js <<'JS'
-const pw = require('playwright-core');
-(async () => {
-  const [email, password, tag] = process.argv.slice(2);
-  const exe = process.env.CHROME_PATH;
-  const browser = await pw.chromium.launch({ executablePath: exe, headless: false, args: ['--no-sandbox','--disable-dev-shm-usage'] });
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'en-US', timezoneId: 'Europe/Vilnius' });
-  await ctx.addInitScript(() => {
-    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-US','en'] });
-  });
-  const page = await ctx.newPage();
-  let rec = null;
-  page.on('response', async (r) => {
-    if (r.url().includes('account-api.nowpayments.io/login') && r.request().method()==='POST') {
-      let b=''; try { b=(await r.text()).slice(0,600); } catch(e){}
-      rec = {status: r.status(), body: b, cfray: r.headers()['cf-ray'] || '', ts: new Date().toISOString()};
-    }
-  });
-  let ip = '';
-  try { const rr = await ctx.request.get('https://api.ipify.org', { timeout: 15000 }); ip = (await rr.text()).trim(); } catch(e) { ip = 'iperr'; }
-  console.log('DASH_IP ' + JSON.stringify({tag, ip, exe}));
-  try {
-    await page.goto('https://account.nowpayments.io/sign-in', { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForTimeout(2800);
-    const cb = page.locator('button:has-text("Accept")').first();
-    if (await cb.count() > 0) { await cb.click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(400); }
-    await page.mouse.move(320, 210); await page.mouse.move(640, 390, {steps: 10});
-    await page.locator('input[placeholder*="mail" i], input[type="email"]').first().click();
-    await page.keyboard.type(email, { delay: 38 });
-    await page.locator('input[type="password"]').first().click();
-    await page.keyboard.type(password, { delay: 30 });
-    await page.waitForTimeout(1800);
-    await page.mouse.move(520, 430);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(1200);
-    const btn = page.locator('button:has-text("Sign in"):visible').last();
-    if (await btn.count() > 0 && !rec) await btn.click({timeout:4000}).catch(()=>{});
-    for (let i=0;i<14 && !rec;i++) await page.waitForTimeout(1000);
-    await page.waitForTimeout(800);
-    let txt = ''; try { txt = (await page.locator('body').innerText()).slice(0,200).replace(/\n/g,' | '); } catch(e) {}
-    rec = rec || {};
-    rec.page = txt;
-  } catch(e) { rec = rec || {}; rec.err = String(e).slice(0,200); }
-  rec.tag = tag; rec.email = email; rec.ip = ip;
-  console.log('DASH_RES ' + JSON.stringify(rec));
-  await browser.close();
-})();
-JS
+          const pw = require('playwright-core');
+          (async () => {
+            const [email, password, tag] = process.argv.slice(2);
+            const exe = process.env.CHROME_PATH;
+            const browser = await pw.chromium.launch({ executablePath: exe, headless: false, args: ['--no-sandbox','--disable-dev-shm-usage'] });
+            const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'en-US', timezoneId: 'Europe/Vilnius' });
+            await ctx.addInitScript(() => {
+              Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+              Object.defineProperty(navigator, 'languages', { get: () => ['en-US','en'] });
+            });
+            const page = await ctx.newPage();
+            let rec = null;
+            page.on('response', async (r) => {
+              if (r.url().includes('account-api.nowpayments.io/login') && r.request().method()==='POST') {
+                let b=''; try { b=(await r.text()).slice(0,600); } catch(e){}
+                rec = {status: r.status(), body: b, cfray: r.headers()['cf-ray'] || '', ts: new Date().toISOString()};
+              }
+            });
+            let ip = '';
+            try { const rr = await ctx.request.get('https://api.ipify.org', { timeout: 15000 }); ip = (await rr.text()).trim(); } catch(e) { ip = 'iperr'; }
+            console.log('DASH_IP ' + JSON.stringify({tag, ip, exe}));
+            try {
+              await page.goto('https://account.nowpayments.io/sign-in', { waitUntil: 'domcontentloaded', timeout: 45000 });
+              await page.waitForTimeout(2800);
+              const cb = page.locator('button:has-text("Accept")').first();
+              if (await cb.count() > 0) { await cb.click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(400); }
+              await page.mouse.move(320, 210); await page.mouse.move(640, 390, {steps: 10});
+              await page.locator('input[placeholder*="mail" i], input[type="email"]').first().click();
+              await page.keyboard.type(email, { delay: 38 });
+              await page.locator('input[type="password"]').first().click();
+              await page.keyboard.type(password, { delay: 30 });
+              await page.waitForTimeout(1800);
+              await page.mouse.move(520, 430);
+              await page.keyboard.press('Enter');
+              await page.waitForTimeout(1200);
+              const btn = page.locator('button:has-text("Sign in"):visible').last();
+              if (await btn.count() > 0 && !rec) await btn.click({timeout:4000}).catch(()=>{});
+              for (let i=0;i<14 && !rec;i++) await page.waitForTimeout(1000);
+              await page.waitForTimeout(800);
+              let txt = ''; try { txt = (await page.locator('body').innerText()).slice(0,200).replace(/\n/g,' | '); } catch(e) {}
+              rec = rec || {};
+              rec.page = txt;
+            } catch(e) { rec = rec || {}; rec.err = String(e).slice(0,200); }
+            rec.tag = tag; rec.email = email; rec.ip = ip;
+            console.log('DASH_RES ' + JSON.stringify(rec));
+            await browser.close();
+          })();
+          JS
           CHROME=$(for b in google-chrome google-chrome-stable chromium chromium-browser /opt/google/chrome/chrome; do if command -v "$b" >/dev/null 2>&1; then command -v "$b"; break; elif [ -x "$b" ]; then echo "$b"; break; fi; done)
           if [ -z "$CHROME" ]; then echo "NO_CHROME"; ls /usr/bin | grep -i -E 'chrom|chrome' | head; exit 1; fi
           if ! command -v xvfb-run >/dev/null 2>&1; then sudo apt-get update -qq >/dev/null 2>&1 && sudo apt-get install -y -qq xvfb >/dev/null 2>&1; fi
