@@ -84,4 +84,4 @@ jobs:
           print("\n".join(str(x) for x in item))
           PY
           mapfile -t ARGS < /tmp/args.txt
-          xvfb-run -a node dash.js "${ARGS[0]}" "${ARGS[1]}" "${ARGS[2]}" 2>&1 | grep -E 'DASH_|Error|error' | head -40
+          xvfb-run -a node dash.js "${ARGS[1]}" "${ARGS[2]}" "${ARGS[0]}" 2>&1 | grep -E 'DASH_|Error|error' | head -40
