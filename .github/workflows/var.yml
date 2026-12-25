@@ -25,6 +25,7 @@ jobs:
           import json, os, time, urllib.request, urllib.error
           item = json.loads(os.environ["ITEM"])
           tag = str(item[0]); method = str(item[1]); path = str(item[2]); ct = str(item[3]); body = str(item[4])
+          extra = item[5] if len(item) > 5 and isinstance(item[5], dict) else {}
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
           ip = "?"
           try:
@@ -36,7 +37,10 @@ jobs:
                   "Origin": "https://account.nowpayments.io", "Referer": "https://account.nowpayments.io/"}
           if ct:
               hdrs["Content-Type"] = ct
-          req = urllib.request.Request("https://api.nowpayments.io" + path, data=data, method=method, headers=hdrs)
+          url = path if path.startswith("http") else ("https://api.nowpayments.io" + path)
+          for k, v in extra.items():
+              hdrs[str(k)] = str(v)
+          req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
           t0 = time.time(); code = 0; txt = ""; hd = {}
           try:
               with urllib.request.urlopen(req, timeout=30) as r:
