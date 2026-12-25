@@ -1,0 +1,51 @@
+name: var-probe
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: JSON array of [tag, method, path, content_type, body]
+        required: true
+permissions:
+  contents: read
+jobs:
+  vp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        item: ${{ fromJSON(inputs.jobs) }}
+    steps:
+      - name: run
+        env:
+          ITEM: ${{ toJSON(matrix.item) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          item = json.loads(os.environ["ITEM"])
+          tag = str(item[0]); method = str(item[1]); path = str(item[2]); ct = str(item[3]); body = str(item[4])
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          ip = "?"
+          try:
+              ip = urllib.request.urlopen("https://api.ipify.org", timeout=15).read().decode().strip()
+          except Exception:
+              ip = "iperr"
+          data = body.encode() if body else None
+          hdrs = {"User-Agent": UA, "Accept": "application/json",
+                  "Origin": "https://account.nowpayments.io", "Referer": "https://account.nowpayments.io/"}
+          if ct:
+              hdrs["Content-Type"] = ct
+          req = urllib.request.Request("https://api.nowpayments.io" + path, data=data, method=method, headers=hdrs)
+          t0 = time.time(); code = 0; txt = ""; hd = {}
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  code = r.status; txt = r.read().decode("utf-8", "replace"); hd = {k.lower(): v for k, v in r.headers.items()}
+          except urllib.error.HTTPError as e:
+              code = e.code; txt = e.read().decode("utf-8", "replace"); hd = {k.lower(): v for k, v in (e.headers or {}).items()}
+          except Exception as e:
+              txt = "ERR " + str(e)[:150]
+          rec = {"tag": tag, "m": method, "path": path, "ct": ct, "code": code, "ms": int((time.time()-t0)*1000),
+                 "body": txt[:300], "ip": ip, "ts": time.strftime("%H:%M:%S", time.gmtime()), "cfray": hd.get("cf-ray", "")}
+          print("VRES " + json.dumps(rec, ensure_ascii=False), flush=True)
+          PY
